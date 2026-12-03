@@ -9,7 +9,7 @@ const vm = require("vm");
 vm.runInThisContext(fs.readFileSync(path.join(__dirname, "../addon/src/core.js"), "utf8"));
 /* global Z2OCore */
 
-const SECTIONS = ["1. 기존 방법론", "2. 기존 방법론의 한계", "3. 방법론", "4. 실험 결과"];
+const SECTIONS = ["1. 기존 방법론 및 한계", "2. 방법론", "3. 실험 결과"];
 const TEMPLATE = fs.readFileSync(path.join(__dirname, "../addon/templates/paper-note.md"), "utf8");
 
 /** A vault in memory: path → text. Directories exist when a file is under them. */
@@ -105,12 +105,12 @@ test("toMarkdown: images map to vault files, unknown ones get a placeholder", ()
 });
 
 test("isPass2Note and splitPass2", () => {
-	let html = "<h1>Pass 2</h1><h2>1. 기존 방법론</h2><p>a</p><h2>Extra</h2><p>b</p><h2>3.방법론</h2><p>c</p>";
+	let html = "<h1>Pass 2</h1><h2>1. 기존 방법론 및 한계</h2><p>a</p><h2>Extra</h2><p>b</p><h2>2.방법론</h2><p>c</p>";
 	assert.ok(Z2OCore.isPass2Note(html, SECTIONS));
-	assert.ok(Z2OCore.isPass2Note("<h2>4. 실험 결과</h2>", SECTIONS));
+	assert.ok(Z2OCore.isPass2Note("<h2>3. 실험 결과</h2>", SECTIONS));
 	assert.ok(!Z2OCore.isPass2Note("<h1>Notes</h1><h2>Other</h2>", SECTIONS));
 	let { found, other } = Z2OCore.splitPass2(html, SECTIONS);
-	assert.deepEqual(Object.keys(found), ["1. 기존 방법론", "3. 방법론"]);
+	assert.deepEqual(Object.keys(found), ["1. 기존 방법론 및 한계", "2. 방법론"]);
 	assert.deepEqual(other, ["Extra"]);
 });
 
@@ -148,20 +148,99 @@ test("the Pass 2 note goes under the vault headers, hand-written text is kept", 
 	let items = [paper("AAAAAAAA", "Paper")];
 	let children = [{
 		key: "NNNNNNNN", itemType: "note", parentItem: "AAAAAAAA", dateModified: "1",
-		note: "<h1>Pass 2</h1><h2>1. 기존 방법론</h2><p>prior work</p><h2>2. 기존 방법론의 한계</h2><p>limits</p>",
+		note: "<h1>Pass 2</h1><h2>1. 기존 방법론 및 한계</h2><p>prior work</p><h2>2. 방법론</h2><p>limits</p>",
 	}];
 	await run(io, { items, children });
 	let path = "/v/Papers/Paper (2024).md";
-	assert.match(io.files.get(path), /### 1\. 기존 방법론\n\n%% zotero:start %%\nprior work\n%% zotero:end %%/);
+	assert.match(io.files.get(path), /### 1\. 기존 방법론 및 한계\n\n%% zotero:start [0-9a-f]{8} %%\nprior work\n%% zotero:end %%/);
 
 	// written by hand under a header without markers: left alone
-	io.files.set(path, io.files.get(path).replace(/(### 2\. 기존 방법론의 한계\n\n)%% zotero:start %%\nlimits\n%% zotero:end %%/, "$1my own text"));
+	io.files.set(path, io.files.get(path).replace(/(### 2\. 방법론\n\n)%% zotero:start [0-9a-f]{8} %%\nlimits\n%% zotero:end %%/, "$1my own text"));
 	children[0].note = children[0].note.replace("prior work", "prior work, edited");
 	let r = await run(io, { items, children });
 	let note = io.files.get(path);
 	assert.match(note, /prior work, edited/);
-	assert.match(note, /### 2\. 기존 방법론의 한계\n\nmy own text/);
+	assert.match(note, /### 2\. 방법론\n\nmy own text/);
 	assert.ok(r.log.some(([id]) => id == "log-hand-written"));
+});
+
+const PASS2 = "<h1>Pass 2</h1><h2>1. 기존 방법론 및 한계</h2><p>prior work</p><h2>2. 방법론</h2><p>method</p>";
+
+test("a block edited in Obsidian stops syncing until its paper is synced with force", async () => {
+	let io = memoryIO({});
+	let items = [paper("AAAAAAAA", "Paper")];
+	let children = [{ key: "NNNNNNNN", itemType: "note", parentItem: "AAAAAAAA", dateModified: "1", note: PASS2 }];
+	await run(io, { items, children });
+	let path = "/v/Papers/Paper (2024).md";
+
+	// Spaces at line ends and blank lines added by an editor aren't edits
+	io.files.set(path, io.files.get(path).replace("\nmethod\n", "\nmethod  \n\n"));
+	let r = await run(io, { items, children });
+	assert.equal(r.updated, 0);
+
+	// Fixed in Obsidian, and nothing changed in Zotero: no write, nothing reported
+	io.files.set(path, io.files.get(path).replace("\nprior work\n", "\nprior work, fixed\n"));
+	r = await run(io, { items, children });
+	assert.equal(r.updated, 0);
+	assert.ok(!r.log.some(([id]) => id == "log-edited"));
+
+	// Zotero changes: the edited section stays and is reported once, the other one follows
+	children[0].note = PASS2.replace("prior work", "prior work v2").replace("method", "method v2");
+	r = await run(io, { items, children });
+	let note = io.files.get(path);
+	assert.match(note, /\nprior work, fixed\n/);
+	assert.match(note, /\nmethod v2\n/);
+	assert.deepEqual(r.log.filter(([id]) => id == "log-edited").map(([, a]) => a.section), ["1. 기존 방법론 및 한계"]);
+	r = await run(io, { items, children });
+	assert.equal(r.updated, 0);
+	assert.ok(!r.log.some(([id]) => id == "log-edited"));
+
+	// Forced: a dry run counts what would be lost and writes nothing
+	r = await run(io, { items, children, forceKeys: ["AAAAAAAA"], dryRun: true });
+	assert.equal(r.overwritten, 1);
+	assert.match(io.files.get(path), /\nprior work, fixed\n/);
+	// then the Zotero text comes back, and the section syncs again from there on
+	r = await run(io, { items, children, forceKeys: ["AAAAAAAA"] });
+	assert.equal(r.overwritten, 1);
+	assert.ok(r.log.some(([id]) => id == "log-overwritten"));
+	assert.match(io.files.get(path), /\nprior work v2\n/);
+	children[0].note = PASS2.replace("prior work", "prior work v3");
+	await run(io, { items, children });
+	assert.match(io.files.get(path), /\nprior work v3\n/);
+});
+
+test("blocks written before hashes: one matching Zotero gets a hash, a different one is kept as edited", async () => {
+	let note = TEMPLATE.replace("zotero:", "zotero: zotero://select/library/items/AAAAAAAA")
+		.replace("### 1. 기존 방법론 및 한계\n", "### 1. 기존 방법론 및 한계\n\n%% zotero:start %%\nprior work\n%% zotero:end %%\n")
+		.replace("### 2. 방법론\n", "### 2. 방법론\n\n%% zotero:start %%\nmethod, fixed by hand\n%% zotero:end %%\n");
+	let io = memoryIO({ "/v/Papers/Paper (2024).md": note });
+	let items = [paper("AAAAAAAA", "Paper")];
+	let children = [{ key: "NNNNNNNN", itemType: "note", parentItem: "AAAAAAAA", dateModified: "1", note: PASS2 }];
+	let r = await run(io, { items, children });
+	let text = io.files.get("/v/Papers/Paper (2024).md");
+	assert.match(text, /%% zotero:start [0-9a-f]{8} %%\nprior work\n/);
+	assert.match(text, /%% zotero:start [0-9a-f]{8} %%\nmethod, fixed by hand\n/);
+	assert.deepEqual(r.log.filter(([id]) => id == "log-edited").map(([, a]) => a.section), ["2. 방법론"]);
+	r = await run(io, { items, children });
+	assert.equal(r.updated, 0);
+});
+
+test("an optional Pass 2 section goes only into notes with its header, and is never reported", async () => {
+	let io = memoryIO({});
+	let items = [paper("AAAAAAAA", "Paper")];
+	let children = [{
+		key: "NNNNNNNN", itemType: "note", parentItem: "AAAAAAAA", dateModified: "1",
+		note: "<h1>Pass 2</h1><h2>1. 기존 방법론 및 한계</h2><p>prior work</p><h2>Claude 정리</h2><h3>한 줄 요약</h3><p>new idea</p>",
+	}];
+	let r = await run(io, { items, children, optionalSections: ["Claude 정리"] });
+	let path = "/v/Papers/Paper (2024).md";
+	assert.doesNotMatch(io.files.get(path), /new idea/);
+	assert.ok(!r.log.some(([id, args]) => id == "log-other-sections" || (id == "log-no-header" && args.section == "Claude 정리")));
+
+	// The note gets the header: the section comes over, its h3 one level below
+	io.files.set(path, io.files.get(path) + "\n## Claude 정리\n");
+	await run(io, { items, children, optionalSections: ["Claude 정리"] });
+	assert.match(io.files.get(path), /## Claude 정리\n\n%% zotero:start [0-9a-f]{8} %%\n### 한 줄 요약\n\nnew idea\n%% zotero:end %%/);
 });
 
 test("a note follows its paper to the new collection; field follows when it matched the folder", async () => {

@@ -1,4 +1,4 @@
-/* global Zotero, Z2OCore, IOUtils, PathUtils, Localization, ChromeUtils */
+/* global Zotero, Z2OCore, Z2OAsk, IOUtils, PathUtils, Localization, ChromeUtils, Services */
 
 // Timers aren't guaranteed to be globals in a plugin's scope
 var { setTimeout, clearTimeout } = ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs");
@@ -33,6 +33,8 @@ Zotero2Obsidian = {
 		this.id = id;
 		this.version = version;
 		this.rootURI = rootURI;
+		// Before register(): at app startup the main window can load while register() waits
+		Z2OAsk.plugin = this;
 	},
 
 	debug(msg) {
@@ -71,12 +73,16 @@ Zotero2Obsidian = {
 		});
 		this._notifierID = Zotero.Notifier.registerObserver(this, ["item", "collection-item", "collection", "file"], "zotero2obsidian");
 		this.registerPass2Template();
+		this.registerAddToNoteShortcut();
+		Z2OAsk.register(this);
 		Zotero.uiReadyPromise.then(() => {
 			if (this.getPref("autoSync")) this._schedule("sync", this.STARTUP_SYNC_DELAY, () => this.sync());
 		});
 	},
 
 	unregister() {
+		Z2OAsk.unregister();
+		this.unregisterAddToNoteShortcut();
 		if (this._notifierID) Zotero.Notifier.unregisterObserver(this._notifierID);
 		for (let timer of Object.values(this._timers)) clearTimeout(timer);
 		this._timers = {};
@@ -93,12 +99,109 @@ Zotero2Obsidian = {
 			item.addEventListener("command", () => this.syncFromMenu(win));
 			popup.appendChild(item);
 		}
+		let itemMenu = doc.getElementById("zotero-itemmenu");
+		if (itemMenu && !doc.getElementById("zotero2obsidian-sync-items")) {
+			let item = doc.createXULElement("menuitem");
+			item.id = "zotero2obsidian-sync-items";
+			item.setAttribute("data-l10n-id", "zotero2obsidian-menu-sync-items");
+			item.addEventListener("command", () => this.syncSelected(win));
+			itemMenu.appendChild(item);
+			this._onItemMenu = this._onItemMenu || (event => {
+				let menuWin = event.target.ownerGlobal;
+				let menuItem = menuWin.document.getElementById("zotero2obsidian-sync-items");
+				if (event.target == event.currentTarget && menuItem) menuItem.hidden = !this._selectedPaperKeys(menuWin).length;
+			});
+			itemMenu.addEventListener("popupshowing", this._onItemMenu);
+		}
+		Z2OAsk.addToWindow(win);
 	},
 
 	removeFromWindow(win) {
+		Z2OAsk.removeFromWindow(win);
 		let doc = win.document;
 		doc.getElementById("zotero2obsidian-sync")?.remove();
+		doc.getElementById("zotero2obsidian-sync-items")?.remove();
+		if (this._onItemMenu) doc.getElementById("zotero-itemmenu")?.removeEventListener("popupshowing", this._onItemMenu);
 		doc.querySelector(`[href="${this.FTL}"]`)?.remove();
+	},
+
+	// ------------------------------------------------------------ "Add to Note" shortcut
+
+	/**
+	 * A key in the PDF reader that does what "Add to Note" in an annotation's context menu does:
+	 * the selected annotations go into the note open in the right pane.
+	 * The toolbar renders once per reader, which is when its window can take the key listener.
+	 */
+	registerAddToNoteShortcut() {
+		this._onReaderKeyDown = this._onReaderKeyDown.bind(this);
+		this._onReaderToolbar = ({ reader }) => this._listenToReader(reader);
+		Zotero.Reader.registerEventListener("renderToolbar", this._onReaderToolbar, this.id);
+		// Readers opened before the plugin started
+		for (let reader of Zotero.Reader._readers) this._listenToReader(reader);
+	},
+
+	unregisterAddToNoteShortcut() {
+		if (!this._onReaderToolbar) return;
+		Zotero.Reader.unregisterEventListener("renderToolbar", this._onReaderToolbar);
+		for (let reader of Zotero.Reader._readers) {
+			try {
+				reader._iframeWindow?.removeEventListener("keydown", this._onReaderKeyDown, true);
+			}
+			catch (e) {}
+		}
+		this._onReaderToolbar = null;
+	},
+
+	_listenToReader(reader) {
+		// Adding the same listener twice is a no-op
+		reader?._iframeWindow?.addEventListener("keydown", this._onReaderKeyDown, true);
+	},
+
+	/**
+	 * "Ctrl+Shift+M" → whether the event is that key. Letters and digits are matched by
+	 * physical key, so the shortcut also works while typing in Korean.
+	 */
+	_matchesShortcut(event, shortcut) {
+		let parts = String(shortcut || "").split("+").map(s => s.trim()).filter(Boolean);
+		let key = parts.pop();
+		if (!key) return false;
+		let mods = new Set(parts.map(s => s.toLowerCase()));
+		let ctrl = mods.has("ctrl") || mods.has("control");
+		let meta = mods.has("cmd") || mods.has("meta");
+		if (event.ctrlKey != ctrl || event.metaKey != meta
+			|| event.altKey != mods.has("alt") || event.shiftKey != mods.has("shift")) {
+			return false;
+		}
+		if (/^[a-z]$/i.test(key)) return event.code == "Key" + key.toUpperCase();
+		if (/^[0-9]$/.test(key)) return event.code == "Digit" + key;
+		return event.key.toLowerCase() == key.toLowerCase();
+	},
+
+	_onReaderKeyDown(event) {
+		if (!this._matchesShortcut(event, this.getPref("addToNoteShortcut"))) return;
+		let reader = Zotero.Reader._readers.find(r => r._iframeWindow == event.currentTarget);
+		let state = reader?._internalReader?._state;
+		if (!state) return;
+		let ids = [...state.selectedAnnotationIDs];
+		if (!ids.length) return;
+		event.preventDefault();
+		event.stopPropagation();
+		if (!reader._window.ZoteroContextPane?.activeEditor) {
+			this._notify(this.t("add-to-note-no-note"));
+			return;
+		}
+		// In the order the sidebar shows them, as the context menu does. The JSON round trip
+		// brings the reader's objects into the plugin's scope.
+		let annotations = JSON.parse(JSON.stringify(state.annotations.filter(x => ids.includes(x.id))));
+		reader._addToNote(annotations);
+	},
+
+	_notify(text) {
+		let pw = new Zotero.ProgressWindow();
+		pw.changeHeadline("Zotero2Obsidian");
+		pw.addDescription(text);
+		pw.show();
+		pw.startCloseTimer(3000);
 	},
 
 	_schedule(name, delay, fn) {
@@ -131,39 +234,41 @@ Zotero2Obsidian = {
 
 	/**
 	 * Runs one sync after any that is already running.
-	 * @return {Promise<{ lines: String[], created: Number, updated: Number } | null>}
+	 * @param {String[]} [forceKeys] - papers whose notes get the Zotero text even where it was
+	 *   edited in Obsidian
+	 * @return {Promise<{ lines: String[], created: Number, updated: Number, overwritten: Number }>}
 	 */
-	sync({ dryRun = false } = {}) {
-		let run = this._syncQueue.then(() => this._sync(dryRun));
+	sync({ dryRun = false, forceKeys = [] } = {}) {
+		let run = this._syncQueue.then(() => this._sync(dryRun, forceKeys));
 		this._syncQueue = run.catch(() => {});
 		return run;
 	},
 
-	async _sync(dryRun) {
+	async _sync(dryRun, forceKeys) {
 		let lines = [];
 		let say = (id, args) => lines.push(this.t(id, args));
 		try {
-			return await this._syncVault(dryRun, lines, say);
+			return await this._syncVault(dryRun, forceKeys, lines, say);
 		}
 		catch (e) {
 			Zotero.logError(e);
 			say("log-error", { message: e.message });
 			if (!dryRun) await this._writeLog(lines);
-			return { lines, created: 0, updated: 0 };
+			return { lines, created: 0, updated: 0, overwritten: 0 };
 		}
 	},
 
-	async _syncVault(dryRun, lines, say) {
+	async _syncVault(dryRun, forceKeys, lines, say) {
 		let vault = String(this.getPref("vaultPath") || "").trim().replace(/^"|"$/g, "");
 		if (!vault) {
 			say("log-no-vault");
-			return { lines, created: 0, updated: 0 };
+			return { lines, created: 0, updated: 0, overwritten: 0 };
 		}
 		vault = PathUtils.normalize(vault).replace(/[\\/]+$/, "");
 		if (!(await IOUtils.exists(vault))) {
 			say("log-vault-missing", { path: vault });
 			await this._writeLog(lines);
-			return { lines, created: 0, updated: 0 };
+			return { lines, created: 0, updated: 0, overwritten: 0 };
 		}
 		let io = this._io();
 		let papers = io.join(vault, this.getPref("papersFolder") || "Papers");
@@ -183,21 +288,23 @@ Zotero2Obsidian = {
 		if (!Z2OCore.splitNote(templateText.replace(/\r\n/g, "\n"))) {
 			say("log-template-invalid", { path: templatePath });
 			await this._writeLog(lines);
-			return { lines, created: 0, updated: 0 };
+			return { lines, created: 0, updated: 0, overwritten: 0 };
 		}
 		let imgDir = io.join(vault, this.getPref("imageFolder") || (await this._defaultImageFolder(vault)));
 
 		let { items, children, collections } = await this._collect();
 		let result = await Z2OCore.sync({
-			vault, papers, imgDir, templateText, dryRun,
+			vault, papers, imgDir, templateText, dryRun, forceKeys,
 			sections: this.getSections(),
+			// The summary Claude puts at the end of a Pass 2 note, for vault notes with that header
+			optionalSections: [this.t("ask-summary-section")],
 			moveNotes: this.getPref("moveNotes"),
 			today: new Date().toLocaleDateString("sv-SE"),
 			items, children, collections,
 		}, io, say, id => this.t(id));
 
 		say(dryRun ? "log-summary-dry" : "log-summary", { created: result.created, updated: result.updated, papers: items.length });
-		if (!dryRun && lines.length > 1) await this._writeLog(lines);
+		if (!dryRun && (lines.length > 1 || forceKeys.length)) await this._writeLog(lines);
 		this.debug(lines.join("\n"));
 		return { lines, ...result };
 	},
@@ -314,11 +421,55 @@ Zotero2Obsidian = {
 		}
 	},
 
-	async syncFromMenu(win) {
+	// For the preferences pane
+	checkClaude() {
+		return Z2OAsk.checkClaude();
+	},
+
+	chatCount() {
+		return Z2OAsk.chatCount();
+	},
+
+	deleteAllChats() {
+		return Z2OAsk.deleteAllChats();
+	},
+
+	syncFromMenu(win) {
+		return this._syncWithProgress(win, {});
+	},
+
+	/**
+	 * Keys of the papers selected in the library, or of the papers of selected notes and PDFs
+	 */
+	_selectedPaperKeys(win) {
+		let keys = new Set();
+		for (let item of win.ZoteroPane?.getSelectedItems() || []) {
+			let paper = item.isRegularItem() ? item : item.parentItem;
+			if (paper?.isRegularItem() && paper.libraryID == Zotero.Libraries.userLibraryID) keys.add(paper.key);
+		}
+		return [...keys];
+	},
+
+	/**
+	 * Bring the selected papers' Zotero notes over again, including sections edited in
+	 * Obsidian (which automatic syncs leave alone), after asking when such edits would be lost
+	 */
+	async syncSelected(win) {
+		let forceKeys = this._selectedPaperKeys(win);
+		if (!forceKeys.length) return;
+		let preview = await this.sync({ dryRun: true, forceKeys });
+		if (preview.overwritten && !Services.prompt.confirm(win, this.t("sync-overwrite-title"),
+			this.t("sync-overwrite-confirm", { count: preview.overwritten }))) {
+			return;
+		}
+		await this._syncWithProgress(win, { forceKeys });
+	},
+
+	async _syncWithProgress(win, opts) {
 		let progress = new Zotero.ProgressWindow({ window: win });
 		progress.changeHeadline("Zotero → Obsidian");
 		try {
-			let { lines } = await this.sync();
+			let { lines } = await this.sync(opts);
 			let shown = lines.slice(-4);
 			for (let line of shown) progress.addDescription(line);
 		}
@@ -356,6 +507,31 @@ Zotero2Obsidian = {
 			await Zotero.Promise.delay(2000);
 		}
 		this.debug("Better Notes not found; Pass 2 notes won't be created automatically");
+	},
+
+	/**
+	 * The paper's Pass 2 note (the latest, if several), made from the Better Notes template, or
+	 * from the bundled one without Better Notes, if there is none
+	 */
+	async ensurePass2Note(paper) {
+		let sections = this.getSections();
+		let notes = Zotero.Items.get(paper.getNotes()).filter(n => !n.deleted && Z2OCore.isPass2Note(n.getNote(), sections));
+		if (notes.length) return notes.sort((a, b) => (a.dateModified < b.dateModified ? 1 : -1))[0];
+		let note = new Zotero.Item("note");
+		note.libraryID = paper.libraryID;
+		note.parentID = paper.id;
+		let bn = this._betterNotes();
+		let name = this.getPref("pass2Template");
+		if (bn && bn.template.getTemplateText(name)) {
+			await note.saveTx();
+			let html = await bn.template.runItemTemplate(name, { itemIds: [paper.id], targetNoteId: note.id });
+			await bn.note.insert(note, html, -1);
+		}
+		else {
+			note.setNote(await Zotero.File.getResourceAsync(this.rootURI + "templates/pass2-note.html"));
+			await note.saveTx();
+		}
+		return note;
 	},
 
 	async createPass2Notes() {

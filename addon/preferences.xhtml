@@ -47,6 +47,43 @@
 	</groupbox>
 
 	<groupbox>
+		<label><html:h2 data-l10n-id="z2o-pref-shortcut-title"/></label>
+		<hbox align="center">
+			<html:label for="z2o-add-to-note-shortcut" data-l10n-id="z2o-pref-add-to-note-shortcut"/>
+			<html:input id="z2o-add-to-note-shortcut" type="text" preference="extensions.zotero2obsidian.addToNoteShortcut" style="width: 12em;"/>
+		</hbox>
+		<html:p data-l10n-id="z2o-pref-add-to-note-help"/>
+	</groupbox>
+
+	<groupbox>
+		<label><html:h2 data-l10n-id="z2o-pref-ask-title"/></label>
+		<html:p data-l10n-id="z2o-pref-ask-help"/>
+		<hbox align="center">
+			<html:label for="z2o-claude-path" data-l10n-id="z2o-pref-claude-path"/>
+			<html:input id="z2o-claude-path" type="text" preference="extensions.zotero2obsidian.claudePath" data-l10n-id="z2o-pref-claude-path-input" style="flex: 1;"/>
+			<button id="z2o-claude-check" data-l10n-id="z2o-pref-claude-check"/>
+		</hbox>
+		<html:p id="z2o-claude-status" style="margin-inline-start: 24px;"/>
+		<hbox align="center">
+			<html:label for="z2o-ask-model" data-l10n-id="z2o-pref-ask-model"/>
+			<menulist id="z2o-ask-model" native="true" preference="extensions.zotero2obsidian.askModel">
+				<menupopup>
+					<menuitem value="" data-l10n-id="z2o-pref-ask-model-default"/>
+					<menuitem value="opus" label="Opus"/>
+					<menuitem value="sonnet" label="Sonnet"/>
+					<menuitem value="haiku" label="Haiku"/>
+				</menupopup>
+			</menulist>
+		</hbox>
+		<checkbox native="true" preference="extensions.zotero2obsidian.autoSummary" data-l10n-id="z2o-pref-auto-summary"/>
+		<hbox align="center">
+			<html:span id="z2o-chats-count"/>
+			<button id="z2o-chats-delete" data-l10n-id="z2o-pref-chats-delete"/>
+		</hbox>
+		<checkbox native="true" preference="extensions.zotero2obsidian.askEditNotes" data-l10n-id="z2o-pref-ask-edit-notes"/>
+	</groupbox>
+
+	<groupbox>
 		<label><html:h2 data-l10n-id="z2o-pref-run-title"/></label>
 		<hbox>
 			<button id="z2o-preview" data-l10n-id="z2o-pref-preview"/>

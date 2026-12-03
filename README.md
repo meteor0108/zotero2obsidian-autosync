@@ -32,7 +32,7 @@ Only Pass 2 is written in Zotero, because that is where the PDF and its figures 
 <td width="50%" valign="top"><img src="docs/images/02-zotero-item.png" alt="The paper added to the Zotero library with its metadata filled in"><br><b>2. Added to Zotero</b><br>The metadata is filled in. The <b>Short Title</b> becomes the name of the Obsidian note.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/03-zotero-pass2-note.png" alt="A Pass 2 note with headings 1 to 4 next to the PDF in Zotero"><br><b>3. Pass 2 note</b><br>A Pass 2 note with headings 1–4 is created next to the PDF. Write your summary here.</td>
+<td width="50%" valign="top"><img src="docs/images/03-zotero-pass2-note.png" alt="A Pass 2 note with headings 1 to 4 next to the PDF in Zotero"><br><b>3. Pass 2 note</b><br>A Pass 2 note with headings 1–3 is created next to the PDF. Write your summary here.</td>
 <td width="50%" valign="top"><img src="docs/images/04-obsidian-note.png" alt="The paper note created in the Obsidian vault with its properties filled in"><br><b>4. Obsidian note</b><br>The paper note is created in your vault with its properties filled in. The Pass 2 content follows within seconds.</td>
 </tr>
 </table>
@@ -46,7 +46,7 @@ Only Pass 2 is written in Zotero, because that is where the PDF and its figures 
 | Properties | `title`, `authors`, `year`, `venue`, `url`, `zotero`, `pdf` and others are filled in automatically. You set `pass` (the pass you finished, e.g. `1`, `2`, `3`) and `status` yourself |
 | One-line summary | "So what is new?" in one sentence. Write a guess during Pass 1, then rewrite it in your own words after reading |
 | Pass 1 | The 5 Cs, references you have already read, and a keep-reading checklist |
-| Pass 2 | Sections 1–4 from Zotero (prior work / limitations / method / experiments), a table of main claims and evidence, and where you got stuck |
+| Pass 2 | Sections 1–3 from Zotero (prior work and its limitations / method / experiments), a table of main claims and evidence, and where you got stuck |
 | Pass 3 | Assumptions, what you would have done, your thoughts and the paper's limitations, and what to take for your own writing |
 | Related concepts, After reading | The concepts the paper's contribution hinges on, and a wrap-up checklist |
 
@@ -58,7 +58,7 @@ When you add a paper to Zotero, a paper note is created in your Obsidian vault, 
 
 - New paper → a note is created from the template, with its properties (authors, year, venue, URL, Zotero link, PDF link) filled in
 - New paper → a Pass 2 note is created from the Better Notes template
-- Pass 2 note in Zotero (sections 1–4) → copied under the headings of the same name in the Obsidian note, including images
+- Pass 2 note in Zotero (sections 1–3) → copied under the headings of the same name in the Obsidian note, including images
 - Zotero collection → folder in the vault (`Papers/<collection>/`). When a paper changes collection, its note moves with it, and with [ZotMoov](https://github.com/wileyyugioh/zotmoov) its PDF does too.
 
 The plugin runs inside Zotero and listens to Zotero's own events. After a change it waits **3 seconds** and syncs once, so while you are typing a note it waits until you pause. Nothing else needs to run in the background, and Obsidian needs no plugin.
@@ -70,6 +70,7 @@ The plugin runs inside Zotero and listens to Zotero's own events. After a change
 | [Zotero](https://www.zotero.org/) 7 or later | Used with Zotero 9 |
 | [Better Notes](https://github.com/windingwind/zotero-better-notes) | Creates the Pass 2 note from a template. Without it, sync still works if you create the Pass 2 note yourself |
 | [ZotMoov](https://github.com/wileyyugioh/zotmoov) (optional) | With PDFs moved into the vault, notes get a `pdf:` link, and PDFs follow their paper when it changes collection |
+| [Claude Code](https://claude.com/claude-code) (optional) | For [asking Claude about a paper](#asking-claude-about-a-paper), with your own Claude login |
 | Obsidian | No plugin needed |
 
 ## Installation
@@ -84,7 +85,7 @@ The plugin runs inside Zotero and listens to Zotero's own events. After a change
    | Paper notes folder | `Papers` | Folder in the vault for paper notes |
    | Note template | `Templates/paper-note.md` | Template for new notes. If the file doesn't exist, the default template is created there |
    | Image folder | Obsidian attachment folder + `/zotero` | Where images from Pass 2 notes are copied |
-   | Sections to bring over | `1. 기존 방법론` and 3 more | The section headings taken from Zotero, one per line |
+   | Sections to bring over | `1. 기존 방법론 및 한계` and 2 more | The section headings taken from Zotero, one per line |
    | Better Notes template name | `[Item]Paper Pass 2` | If Better Notes has no template with this name, it is added when Zotero starts |
 
 4. Click **Preview** at the bottom of the settings pane to see what would happen. Nothing is written. `+ created` is a note to be created, `~ linked` is an existing note matched to a paper, and `?` is something skipped because it was ambiguous. If a paper that already has a note in the vault shows up as `+ created`, see [Matching existing notes](#matching-existing-notes).
@@ -95,18 +96,19 @@ Zotero checks for updates to the plugin on its own.
 ## How to use
 
 1. Add a paper to Zotero. Decide on its **collection** (it becomes the folder in the vault) and its **Short Title** (it becomes the note name) before adding it. The note name is set once when the note is created and doesn't follow later changes in Zotero. The folder does; see [When a paper changes collection](#when-a-paper-changes-collection).
-2. A Pass 2 note is created for the paper. For papers added before you installed the plugin, it is created when you open the PDF. Without Better Notes, create a note with h2 headings such as `1. 기존 방법론` yourself.
-3. Write the Pass 2 note in Zotero. A few seconds later it appears under headings 1–4 of the Obsidian note.
+2. A Pass 2 note is created for the paper. For papers added before you installed the plugin, it is created when you open the PDF. Without Better Notes, create a note with h2 headings such as `1. 기존 방법론 및 한계` yourself.
+3. Write the Pass 2 note in Zotero. A few seconds later it appears under headings 1–3 of the Obsidian note.
 
-- Everything between `%% zotero:start %%` and `%% zotero:end %%` in the Obsidian note is **overwritten** on every sync. Make changes in Zotero. These markers are hidden in reading view.
+- The part between `%% zotero:start %%` and `%% zotero:end %%` in the Obsidian note is replaced with the Zotero note on every sync. These markers are hidden in reading view.
+- **If you edit that part in Obsidian** (to fix a table, say), that section stops syncing, so your edit stays. When Zotero's version of it changes, the sync log says so. To bring the Zotero note back over your edits, right-click the paper in Zotero → **Sync to Obsidian Again (Overwrite Obsidian Edits)**; it asks first when edits would be lost. The code after `zotero:start` is how the plugin tells your edits apart; leave it as it is.
 - Write the rest (Pass 1, Pass 3, the one-line summary and so on) freely in Obsidian.
 - Properties are filled in **only when empty**. Values you wrote yourself are never overwritten. One exception: when the file a `pdf:` link points to is gone (because ZotMoov moved the PDF to another folder), the link is updated to the PDF's current path.
-- To sync right away, use Zotero → Tools → **Sync to Obsidian**.
+- To sync right away, use Zotero → Tools → **Sync to Obsidian**. This sync, too, leaves sections edited in Obsidian alone.
 
 ### When the template is applied
 
 - The template is used **only once, when a note is created**. It is read again on every sync, so edits to the template apply **from the next new note** on.
-- **Existing notes keep their layout.** In an existing note only the parts between `%% zotero:start %%` and `%% zotero:end %%` in sections 1–4 and empty properties are filled in, so nothing you wrote in Obsidian is deleted.
+- **Existing notes keep their layout.** In an existing note only the parts between `%% zotero:start %%` and `%% zotero:end %%` in sections 1–3 and empty properties are filled in, so nothing you wrote in Obsidian is deleted.
 - To give an existing note the new layout, move its content into the new template by hand. If you haven't written anything in it in Obsidian, you can also delete the note; it is recreated from the new template within seconds.
 - `{{title}}` (the file name) and `{{date}}` (today's date) in the template are filled in automatically. The properties `title`, `authors`, `year`, `venue`, `citekey`, `url`, `zotero`, `pdf` and `field` (the collection name) are filled in when empty.
 
@@ -135,10 +137,32 @@ Notes already in the vault are matched to papers in Zotero in this order:
 
 If there is more than one candidate, nothing is done and the log says so. A paper with no matching note gets a new note, so if a note for it already exists, put the paper's Zotero link in that note's `zotero:` property. You can copy the link by right-clicking the paper in Zotero.
 
+## Asking Claude about a paper
+
+When you open a PDF, **Ask Claude** sits at the bottom of the right pane, so it stays in view while you write in a note above it. Drag its top edge to resize it, and click its title to fold it away. In the library, it is a section of the item pane. Ask a question and press Enter, or click one of the suggested questions. Follow-up questions continue the same conversation, so Claude remembers what was said. **New chat** starts over.
+
+- It runs [Claude Code](https://claude.com/claude-code) on your computer, logged in with your own Claude account, so questions count toward your Claude plan's usage. No API key is needed.
+- Claude gets the paper's text as Zotero extracted it, and looks at the PDF's pages when it needs a figure or a table. PDFs Zotero has no text for (scans, or not indexed yet) are read from the PDF. Looking at pages needs `pdftoppm` from [Poppler](https://poppler.freedesktop.org/) (Windows: `winget install oschwartz10612.Poppler`; macOS: `brew install poppler`).
+- Claude also reads the paper's Zotero notes. When you ask, it can edit those notes or add a new one ("add this to my Pass 2 note"); the change shows up in Zotero when the answer is done, and from there in the Obsidian note. It can change nothing else: Claude Code runs with only file reading and editing, edits are allowed only on copies of the paper's notes, and the PDF's folder is read-only. A note you change in Zotero while Claude is answering is not overwritten. To keep Claude to reading, turn off note editing in the settings.
+- **Add to note** puts an answer at the cursor of the Zotero note open in the right pane, like Add to Note does for annotations. Headings in the answer become h3 or smaller, so they don't split a Pass 2 note into new sections.
+- Each PDF has one conversation, saved after every answer, so it is there when you open the PDF again and Claude carries on from it. **Delete** at the top of the pane deletes it (and Claude Code's copy of it) and starts afresh; **Delete all** in the settings deletes every saved conversation. They are kept in `zotero2obsidian/chats/` in the Zotero data folder.
+
+### Summary along the note template
+
+The first time you open a paper's PDF, Claude summarizes it along the note template and puts the summary into the paper's Pass 2 note (made if there is none):
+
+- The Pass 2 sections (`1. 기존 방법론 및 한계` and so on) get their part, but only the ones still empty. What you wrote is never replaced.
+- The rest (one-line summary, 5C, key claims and evidence, assumptions, limitations and questions) goes into a **Claude summary** section at the end of the Pass 2 note.
+- A paper whose Pass 2 note already has that section isn't summarized again. **Summarize** at the top of the pane runs it by hand.
+
+The Pass 2 sections reach the Obsidian note as usual. The Claude summary section reaches it too if the vault note has a `## Claude summary` header (in Korean, `## Claude 정리`): add one to your template to have it in new notes. Turn the automatic summary off in the settings.
+
+To set it up, install Claude Code and log in once by running `claude` in a terminal. Settings → Zotero2Obsidian Autosync → **Ask Claude** shows whether Claude Code was found and is logged in, and lets you choose the model.
+
 ## Using your own language
 
 The templates and the default section names are in Korean, and the plugin's own interface is in English or Korean, following Zotero's language. To write notes in another language, change three things so that their headings match. For English, [`templates/en/`](templates/en/) has both templates ready:
-1. **Sections to bring over** in the plugin settings. For the English templates: `1. Prior work`, `2. Limitations of prior work`, `3. Method`, `4. Experiments`
+1. **Sections to bring over** in the plugin settings. For the English templates: `1. Prior work and its limitations`, `2. Method`, `3. Experiments`
 2. The Better Notes template (Zotero → Settings → Better Notes → Template Editor → `[Item]Paper Pass 2`). Replace its content with [`templates/en/pass2-note.html`](templates/en/pass2-note.html)
 3. The vault note template (the file in the "Note template" setting). Copy [`templates/en/paper-note.md`](templates/en/paper-note.md) into your vault and point the setting to it
 
@@ -153,7 +177,7 @@ The templates and the default section names are in Korean, and the plugin's own 
 ## Limitations
 
 - Works only while Zotero is running. When Zotero starts, everything that changed in the meantime is synced at once.
-- One way only, from Zotero to Obsidian. Pass 2 content edited in Obsidian doesn't go back to Zotero and is overwritten on the next sync.
+- One way only, from Zotero to Obsidian. Pass 2 content edited in Obsidian doesn't go back to Zotero; that section just stops syncing until you overwrite it from Zotero.
 - Only My Library is synced. Group libraries are not supported.
 - PDF links are added only when the PDF is inside the vault folder (for example, moved there by ZotMoov).
 
@@ -173,10 +197,13 @@ addon/
   preferences.xhtml, preferences.js       Zotero settings pane
   src/core.js                             sync logic (independent of Zotero)
   src/zotero2obsidian.js                  Zotero events, Better Notes, ZotMoov
+  src/ask-core.js                         Ask Claude: command line, output, Markdown (independent of Zotero)
+  src/ask.js                              Ask Claude: the dock under the reader's right pane, the item pane section, running Claude Code
   templates/                              vault note template, Pass 2 note template
   locale/                                 English and Korean strings
 templates/en/                             English versions of the two templates (not bundled)
 test/core.test.js                         tests for core.js
+test/ask-core.test.js                     tests for ask-core.js
 updates.json                              update manifest Zotero reads
 ```
 

@@ -54,17 +54,15 @@ created: {{date}}
 
 ## Pass 2 · 내용 파악 (~1시간)
 
-> [!info]- 1~4번은 Zotero에서 채웁니다 (자동 동기화)
-> Zotero에서 논문 우클릭 → 노트 템플릿 `[Item]Paper Pass 2` 로 노트를 만들어 정리하면, zotero2obsidian-autosync 가 몇 초 안에 아래 네 헤더 밑으로 가져옵니다. 헤더 이름은 Zotero 노트의 h2 와 똑같아야 합니다.
-> 수정은 Zotero에서만 — `%% zotero:start %%` ~ `%% zotero:end %%` 사이는 매번 덮어씁니다.
+> [!info]- 1~3번은 Zotero에서 채웁니다 (자동 동기화)
+> Zotero에서 논문 우클릭 → 노트 템플릿 `[Item]Paper Pass 2` 로 노트를 만들어 정리하면, zotero2obsidian-autosync 가 몇 초 안에 아래 세 헤더 밑으로 가져옵니다. 헤더 이름은 Zotero 노트의 h2 와 똑같아야 합니다.
+> `%% zotero:start %%` ~ `%% zotero:end %%` 사이를 Obsidian에서 고치면 그 섹션은 더 이상 자동으로 바뀌지 않습니다. Zotero 내용으로 되돌리려면 Zotero에서 논문 우클릭 → Obsidian 노트 다시 동기화.
 
-### 1. 기존 방법론
+### 1. 기존 방법론 및 한계
 
-### 2. 기존 방법론의 한계
+### 2. 방법론
 
-### 3. 방법론
-
-### 4. 실험 결과
+### 3. 실험 결과
 
 ### 핵심 주장과 근거
 

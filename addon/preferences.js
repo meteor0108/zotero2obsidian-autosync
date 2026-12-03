@@ -1,4 +1,4 @@
-/* global Zotero, ChromeUtils */
+/* global Zotero, ChromeUtils, Services */
 
 /**
  * Runs in the preferences window: folder picker, status of the plugins this one works with,
@@ -9,8 +9,35 @@ var Zotero2ObsidianPrefs = {
 		document.getElementById("z2o-browse").addEventListener("command", () => this.browse());
 		document.getElementById("z2o-preview").addEventListener("command", () => this.run(true));
 		document.getElementById("z2o-sync").addEventListener("command", () => this.run(false));
+		document.getElementById("z2o-claude-check").addEventListener("command", () => this.checkClaude());
+		document.getElementById("z2o-chats-delete").addEventListener("command", () => this.deleteChats());
 		this.showStatus();
 		this.showLog();
+		this.checkClaude();
+		this.showChats();
+	},
+
+	async showChats() {
+		let count = await Zotero.Zotero2Obsidian.chatCount();
+		document.l10n.setAttributes(document.getElementById("z2o-chats-count"), "z2o-pref-chats", { count });
+		document.getElementById("z2o-chats-delete").disabled = !count;
+	},
+
+	async deleteChats() {
+		let [title, text] = await document.l10n.formatValues(["z2o-pref-chats-delete-title", "z2o-pref-chats-delete-confirm"]);
+		if (!Services.prompt.confirm(window, title, text)) return;
+		await Zotero.Zotero2Obsidian.deleteAllChats();
+		this.showChats();
+	},
+
+	async checkClaude() {
+		let status = document.getElementById("z2o-claude-status");
+		document.l10n.setAttributes(status, "z2o-status-claude-checking");
+		let r = await Zotero.Zotero2Obsidian.checkClaude();
+		if (!r.path) document.l10n.setAttributes(status, "z2o-status-claude-missing");
+		else if (r.error) document.l10n.setAttributes(status, "z2o-status-claude-error", { path: r.path, message: r.error });
+		else if (!r.loggedIn) document.l10n.setAttributes(status, "z2o-status-claude-logged-out", { path: r.path });
+		else document.l10n.setAttributes(status, "z2o-status-claude-ready", { path: r.path, plan: r.plan || "-" });
 	},
 
 	async browse() {

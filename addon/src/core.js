@@ -11,7 +11,9 @@
  *   - Frontmatter fields are filled only when empty; values written by hand are kept.
  *     Exception: a pdf link whose file is gone (ZotMoov moved it) points to the current path.
  *   - Sections of the paper's Pass 2 note go under the same-named headers of the vault note,
- *     between %% zotero:start %% and %% zotero:end %%, replaced on every sync.
+ *     between %% zotero:start <hash> %% and %% zotero:end %%, replaced on every sync.
+ *     The hash is of the Zotero text last seen; a block that no longer matches it was edited
+ *     in Obsidian and is left alone until a sync forced for its paper (`forceKeys`).
  *   - Existing notes are matched by the item key in `zotero:`, else by name and year.
  *     A key whose item no longer exists is matched again by name and year.
  *   - When the paper's top-level collection changes, the note moves to that folder.
@@ -61,6 +63,20 @@ var Z2OCore = {
 
 	escapeRegex(s) {
 		return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	},
+
+	/**
+	 * 8 hex digits (FNV-1a) of a synced block's text, ignoring line-end spaces and blank lines
+	 * around it, which editors add or drop on their own
+	 */
+	blockHash(s) {
+		s = s.replace(/\r\n/g, "\n").split("\n").map(l => l.trimEnd()).join("\n").trim();
+		let h = 0x811c9dc5;
+		for (let i = 0; i < s.length; i++) {
+			h ^= s.charCodeAt(i);
+			h = Math.imul(h, 0x01000193);
+		}
+		return (h >>> 0).toString(16).padStart(8, "0");
 	},
 
 	// ------------------------------------------------------------ Zotero note HTML → Markdown
@@ -346,22 +362,44 @@ var Z2OCore = {
 	/**
 	 * Put the Pass 2 sections under the vault note's headers.
 	 * Text written by hand under a header (outside the markers) is never replaced.
+	 * `optional` sections are brought over only when the note has their header.
+	 * A block edited in Obsidian is kept, unless `force`; `edited` collects the names of such
+	 * sections (kept, or with `force` overwritten) whose Zotero text differs from the block.
 	 */
-	updatePass2(body, pass2, sections, toMd, say, noteName) {
-		for (let s of sections) {
+	updatePass2(body, pass2, sections, toMd, say, noteName, { optional = [], force = false, edited = [] } = {}) {
+		for (let s of sections.concat(optional)) {
 			let h = new RegExp(`^(#{2,4}) ${this.escapeRegex(s)}[ \\t]*$`, "m").exec(body);
 			if (!h) {
-				say("log-no-header", { note: noteName, section: s });
+				if (!optional.includes(s)) say("log-no-header", { note: noteName, section: s });
 				continue;
 			}
 			let md = s in pass2.found ? toMd(pass2.found[s], h[1].length - 2) : "";
-			let block = md ? `${this.MARK_START}\n${md}\n${this.MARK_END}` : `${this.MARK_START}\n${this.MARK_END}`;
+			let hash = this.blockHash(md);
+			let start = `%% zotero:start ${hash} %%`;
+			let block = md ? `${start}\n${md}\n${this.MARK_END}` : `${start}\n${this.MARK_END}`;
 			let after = h.index + h[0].length;
 
-			let old = /\s*%% zotero:start[\s\S]*?%% zotero:end %%/y;
+			let old = /\s*%% zotero:start(?:[ \t]+([0-9a-f]{8}))?[ \t]*%%\n?([\s\S]*?)%% zotero:end %%/y;
 			old.lastIndex = after;
 			let o = old.exec(body);
 			if (o) {
+				let [, seen, inner] = o;
+				let innerHash = this.blockHash(inner);
+				if (seen == hash && innerHash == hash) continue;
+				// Edited: no longer the Zotero text last written. A block from before hashes were
+				// written counts as edited when it has text other than what Zotero has now.
+				let editedHere = innerHash != hash && (seen ? innerHash != seen : !!inner.trim());
+				if (editedHere) edited.push(s);
+				if (editedHere && !force) {
+					// Remember the Zotero text seen, so the same difference is reported only once
+					if (seen != hash) {
+						say("log-edited", { note: noteName, section: s });
+						let mark = o.index + o[0].indexOf("%% zotero:start");
+						let markEnd = body.indexOf("%%", mark + 2) + 2;
+						body = body.slice(0, mark) + start + body.slice(markEnd);
+					}
+					continue;
+				}
 				body = body.slice(0, after) + "\n\n" + block + body.slice(o.index + o[0].length);
 				continue;
 			}
@@ -469,8 +507,12 @@ var Z2OCore = {
 	 * @param {String} opts.imgDir - folder for the images of Pass 2 notes (absolute)
 	 * @param {String} opts.templateText - the vault note template
 	 * @param {String[]} opts.sections - Pass 2 section headers
+	 * @param {String[]} [opts.optionalSections] - Pass 2 sections brought over only into vault notes
+	 *   that have their header (the summary Claude adds), and not reported when missing
 	 * @param {Boolean} opts.moveNotes - move a note when its paper's collection changes
 	 * @param {Boolean} opts.dryRun - log only, write nothing
+	 * @param {String[]} [opts.forceKeys] - item keys whose notes get the Zotero text even where it
+	 *   was edited in Obsidian
 	 * @param {String} opts.today - "YYYY-MM-DD"
 	 * @param {Object[]} opts.items - top-level items, { key, data, meta } like the web API
 	 * @param {Object[]} opts.children - child notes and attachments (`data` objects with parentItem);
@@ -479,9 +521,11 @@ var Z2OCore = {
 	 * @param {Object} io - file access, see test/core.test.js or src/zotero2obsidian.js
 	 * @param {Function} say - (messageID, args) → logs a line
 	 * @param {Function} t - (messageID, args) → localized text written into notes
-	 * @return {Promise<{ created: Number, updated: Number }>}
+	 * @return {Promise<{ created: Number, updated: Number, overwritten: Number }>} overwritten:
+	 *   sections of `forceKeys` notes whose text edited in Obsidian is replaced
 	 */
 	async sync(opts, io, say, t) {
+		let forceKeys = new Set(opts.forceKeys || []);
 		let ctx = {
 			kids: new Map(),
 			cols: new Map(opts.collections.map(c => [c.key, c])),
@@ -516,7 +560,7 @@ var Z2OCore = {
 
 		let tpl = opts.templateText.replace(/\r\n/g, "\n");
 		let claimed = new Map();
-		let created = 0, updated = 0;
+		let created = 0, updated = 0, overwritten = 0;
 
 		for (let it of opts.items) {
 			let info = this.itemInfo(it, ctx);
@@ -551,7 +595,8 @@ var Z2OCore = {
 					}
 				}
 			}
-			let pass2 = p2html ? this.splitPass2(p2html, opts.sections) : { found: {}, other: [] };
+			let optional = opts.optionalSections || [];
+			let pass2 = p2html ? this.splitPass2(p2html, opts.sections.concat(optional)) : { found: {}, other: [] };
 			let toMd = (html, shift) => this.toMarkdown(html, shift, imgMap, t("note-image-missing"));
 
 			let match = this.findNote(info, notes, liveKeys);
@@ -606,7 +651,15 @@ var Z2OCore = {
 					}
 				}
 				let body = sp.body;
-				if (p2html) body = this.updatePass2(body, pass2, opts.sections, toMd, say, n.base);
+				if (p2html) {
+					let force = forceKeys.has(info.key);
+					let sections = [];
+					body = this.updatePass2(body, pass2, opts.sections, toMd, say, n.base, { optional, force, edited: sections });
+					if (force && sections.length) {
+						overwritten += sections.length;
+						say("log-overwritten", { note: n.base, sections: sections.join(" / ") });
+					}
+				}
 				let text = "---" + fm + body;
 				let changed = text != raw.replace(/\r\n/g, "\n");
 				if (changed) {
@@ -645,7 +698,7 @@ var Z2OCore = {
 				fm = this.fillFm(fm, "pdf", info.pdf, "zotero");
 				if (info.collection) fm = this.fillFm(fm, "field", info.collection);
 				let body = sp.body;
-				if (p2html) body = this.updatePass2(body, pass2, opts.sections, toMd, say, base);
+				if (p2html) body = this.updatePass2(body, pass2, opts.sections, toMd, say, base, { optional });
 				say("log-created", { path: rel(path) });
 				if (!opts.dryRun) {
 					await io.mkdir(folder);
@@ -657,6 +710,6 @@ var Z2OCore = {
 			}
 			if (pass2.other.length) say("log-other-sections", { paper: info.short, sections: pass2.other.join(" / ") });
 		}
-		return { created, updated };
+		return { created, updated, overwritten };
 	},
 };

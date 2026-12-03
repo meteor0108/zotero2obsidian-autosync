@@ -54,17 +54,15 @@ created: {{date}}
 
 ## Pass 2 · Grasp the content (~1 hour)
 
-> [!info]- Sections 1–4 are filled in from Zotero (auto-sync)
-> In Zotero, right-click the paper → create a note from the note template `[Item]Paper Pass 2` and write there. zotero2obsidian-autosync copies it under the four headings below within seconds. The heading names must be identical to the h2 headings of the Zotero note.
-> Edit in Zotero only — everything between `%% zotero:start %%` and `%% zotero:end %%` is overwritten on every sync.
+> [!info]- Sections 1–3 are filled in from Zotero (auto-sync)
+> In Zotero, right-click the paper → create a note from the note template `[Item]Paper Pass 2` and write there. zotero2obsidian-autosync copies it under the three headings below within seconds. The heading names must be identical to the h2 headings of the Zotero note.
+> Once you edit the part between `%% zotero:start %%` and `%% zotero:end %%` here, that section stops syncing. To bring the Zotero note back over it, right-click the paper in Zotero → Sync to Obsidian Again.
 
-### 1. Prior work
+### 1. Prior work and its limitations
 
-### 2. Limitations of prior work
+### 2. Method
 
-### 3. Method
-
-### 4. Experiments
+### 3. Experiments
 
 ### Main claims and evidence
 

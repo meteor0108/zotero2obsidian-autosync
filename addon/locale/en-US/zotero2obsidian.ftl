@@ -1,5 +1,12 @@
 zotero2obsidian-menu-sync =
     .label = Sync to Obsidian
+zotero2obsidian-menu-sync-items =
+    .label = Sync to Obsidian Again (Overwrite Obsidian Edits)
+sync-overwrite-title = Overwrite Obsidian Edits
+sync-overwrite-confirm = { $count ->
+        [one] A section edited in Obsidian will be replaced with the Zotero note. Continue?
+       *[other] { $count } sections edited in Obsidian will be replaced with the Zotero note. Continue?
+    }
 
 ## Preferences
 
@@ -35,6 +42,36 @@ z2o-status-zotmoov-ready = ZotMoov found. Only PDFs inside the ZotMoov folder ar
 z2o-status-zotmoov-no-subdirs = Turn on the "move" behavior and subdirectories (a folder per collection) in ZotMoov's settings to have PDFs moved.
 z2o-status-zotmoov-missing = ZotMoov is not installed, so PDFs aren't moved.
 
+z2o-pref-shortcut-title = Shortcut
+z2o-pref-add-to-note-shortcut = Add to Note:
+z2o-pref-add-to-note-help = In the PDF reader, select annotations and press this to put them in the note open in the right pane (same as right-click → Add to Note). For example Ctrl+Shift+M or Alt+N. Leave empty to turn it off.
+add-to-note-no-note = Open a note in the right pane first.
+
+z2o-pref-ask-title = Ask Claude
+z2o-pref-ask-help = The "Ask Claude" section in the right pane answers questions about the paper. It runs Claude Code on this computer, so it uses your own Claude login and plan: install Claude Code and log in once in a terminal (run claude).
+z2o-pref-claude-path = Claude Code:
+z2o-pref-claude-path-input =
+    .placeholder = Empty: find it automatically
+z2o-pref-claude-check =
+    .label = Check
+z2o-status-claude-checking = Checking Claude Code…
+z2o-status-claude-missing = Claude Code not found. Install it (https://claude.com/claude-code) or enter the path to claude.
+z2o-status-claude-error = Found { $path }, but it couldn't be run: { $message }
+z2o-status-claude-logged-out = Found { $path }, but it isn't logged in. Run claude in a terminal and log in.
+z2o-status-claude-ready = Ready: { $path } (logged in, { $plan })
+z2o-pref-ask-model = Model:
+z2o-pref-ask-model-default =
+    .label = Claude Code's default
+z2o-pref-chats = Saved conversations: { $count }
+z2o-pref-chats-delete =
+    .label = Delete all
+z2o-pref-chats-delete-title = Delete all conversations
+z2o-pref-chats-delete-confirm = Delete every saved conversation, and Claude Code's copies of them? This can't be undone.
+z2o-pref-auto-summary =
+    .label = The first time a paper's PDF is opened, summarize it along the note template into its Pass 2 note
+z2o-pref-ask-edit-notes =
+    .label = Let Claude edit the paper's Zotero notes and add new ones when you ask (it can always read them)
+
 z2o-pref-run-title = Run now
 z2o-pref-preview =
     .label = Preview
@@ -53,6 +90,8 @@ log-template-would-copy = No template found; the default template would be creat
 log-template-invalid = The template has no properties between --- lines at the top: { $path }
 log-no-header = ! [{ $note }] no '{ $section }' header, skipped
 log-hand-written = ! [{ $note }] text written by hand under '{ $section }', Zotero content not added
+log-edited = ! [{ $note }] '{ $section }' was edited in Obsidian, Zotero changes not added — to add them, right-click the paper in Zotero → Sync to Obsidian Again
+log-overwritten = ~ [{ $note }] sections edited in Obsidian replaced with the Zotero note: { $sections }
 log-image-missing = ! [{ $paper }] image file missing: { $path }
 log-ambiguous = ? '{ $title }' ({ $year }) — several candidate notes, skipped: { $candidates }
 log-claimed-twice = ? '{ $note }' matches more than one Zotero item ({ $first }, { $second }) — the second was skipped
@@ -70,3 +109,64 @@ log-error = Error: { $message }
 ## Text written into notes
 
 note-image-missing = image: see the Zotero note
+
+## Ask Claude pane
+
+z2o-ask-header =
+    .label = Ask Claude
+z2o-ask-sidenav =
+    .tooltiptext = Ask Claude
+ask-dock-title = Ask Claude
+ask-input-placeholder = Ask about this paper…
+ask-send = Ask (Enter)
+ask-stop = Stop
+ask-delete = Delete
+ask-delete-tooltip = Delete this PDF's conversation and start afresh
+ask-delete-title = Delete conversation
+ask-delete-confirm = Delete the conversation about this PDF? Claude Code's copy of it is deleted too. This can't be undone.
+ask-empty = Ask anything about this paper
+ask-chip-contribution = What's the key contribution?
+ask-chip-method = Explain the method simply
+ask-chip-results = Summarize the results
+ask-chip-limits = What are the limitations?
+ask-no-pdf = This item has no PDF.
+ask-no-pdf-tab = Open a PDF to ask about it.
+ask-pdf-moved = The PDF moved to another folder. Start a new chat.
+ask-status-starting = Starting Claude Code
+ask-status-reading = Looking at the PDF
+ask-status-thinking = Thinking
+ask-status-writing = Answering
+ask-status-summary = Summarizing along the note template
+ask-stopped = Stopped.
+ask-note-updated = ✎ Note changed: { $title }
+ask-note-created = ✎ Note added: { $title }
+ask-note-conflict = Not saved: { $title } was changed in Zotero meanwhile
+ask-add-to-note = Add to note
+ask-copy = Copy
+ask-copied = Copied
+ask-no-claude = Claude Code not found. See Zotero settings → Zotero2Obsidian Autosync → Ask Claude.
+ask-file-missing = The PDF file isn't on this computer.
+
+## Summary along the note template
+
+ask-summary-button = Summarize
+ask-summary-tooltip = Summarize the paper along the note template into its Pass 2 note
+ask-summary-request = Summarize along the note template
+ask-summary-auto = First time this paper is opened: summarizing along the note template
+ask-summary-done = Summary added to the Pass 2 note
+ask-summary-filled = Filled: { $sections }
+ask-summary-kept = Left as you wrote them: { $sections }
+ask-summary-added = Added the "{ $section }" section (one-line summary, 5C, key claims, assumptions, limitations)
+ask-summary-exists = The note already has a "{ $section }" section, so it was left as it is
+ask-summary-failed = Claude's summary didn't come back in the expected form. Try again.
+ask-summary-no-paper = This PDF isn't attached to a paper, so it has no Pass 2 note.
+ask-summary-section = Claude summary
+ask-summary-one-line = One-line summary
+ask-summary-claims = Key claims and evidence
+ask-summary-claim = Claim
+ask-summary-evidence = Evidence (Fig/Table/§)
+ask-summary-strength = How convincing
+ask-summary-assumptions = Assumptions
+ask-summary-explicit = Stated
+ask-summary-implicit = Implicit
+ask-summary-limitations = Limitations and questions
