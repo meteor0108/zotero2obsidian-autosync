@@ -9,7 +9,7 @@ pref("extensions.zotero2obsidian.moveNotes", true);
 pref("extensions.zotero2obsidian.movePdfs", true);
 pref("extensions.zotero2obsidian.autoPass2", true);
 pref("extensions.zotero2obsidian.pass2Template", "[Item]Paper Pass 2");
-pref("extensions.zotero2obsidian.addToNoteShortcut", "Ctrl+Shift+M");
+pref("extensions.zotero2obsidian.addToNoteShortcut", "Ctrl+E");
 // Ask Claude pane. Empty claudePath: where the Claude Code installer puts it, else PATH.
 // Empty askModel: Claude Code's own default
 pref("extensions.zotero2obsidian.claudePath", "");

@@ -128,9 +128,10 @@ Zotero2Obsidian = {
 	// ------------------------------------------------------------ "Add to Note" shortcut
 
 	/**
-	 * A key in the PDF reader that does what "Add to Note" in an annotation's context menu does:
-	 * the selected annotations go into the note open in the right pane.
-	 * The toolbar renders once per reader, which is when its window can take the key listener.
+	 * A key in the PDF reader that does what "Add to Note" does: text dragged over in the PDF
+	 * (like the button in the popup over a selection), or else the selected annotations (like
+	 * their context menu), goes into the note open in the right pane.
+	 * The toolbar renders once per reader, which is when its <browser> can take the key listener.
 	 */
 	registerAddToNoteShortcut() {
 		this._onReaderKeyDown = this._onReaderKeyDown.bind(this);
@@ -145,7 +146,7 @@ Zotero2Obsidian = {
 		Zotero.Reader.unregisterEventListener("renderToolbar", this._onReaderToolbar);
 		for (let reader of Zotero.Reader._readers) {
 			try {
-				reader._iframeWindow?.removeEventListener("keydown", this._onReaderKeyDown, true);
+				reader._iframe?.removeEventListener("keydown", this._onReaderKeyDown, true);
 			}
 			catch (e) {}
 		}
@@ -153,12 +154,14 @@ Zotero2Obsidian = {
 	},
 
 	_listenToReader(reader) {
-		// Adding the same listener twice is a no-op
-		reader?._iframeWindow?.addEventListener("keydown", this._onReaderKeyDown, true);
+		// Keys pressed in the PDF itself (a frame inside the reader's frame) skip the reader's
+		// window and go up from the <browser> holding the reader, so the listener goes there.
+		// Adding the same listener twice is a no-op.
+		reader?._iframe?.addEventListener("keydown", this._onReaderKeyDown, true);
 	},
 
 	/**
-	 * "Ctrl+Shift+M" → whether the event is that key. Letters and digits are matched by
+	 * "Ctrl+E" → whether the event is that key. Letters and digits are matched by
 	 * physical key, so the shortcut also works while typing in Korean.
 	 */
 	_matchesShortcut(event, shortcut) {
@@ -179,21 +182,25 @@ Zotero2Obsidian = {
 
 	_onReaderKeyDown(event) {
 		if (!this._matchesShortcut(event, this.getPref("addToNoteShortcut"))) return;
-		let reader = Zotero.Reader._readers.find(r => r._iframeWindow == event.currentTarget);
+		let reader = Zotero.Reader._readers.find(r => r._iframe == event.currentTarget);
 		let state = reader?._internalReader?._state;
 		if (!state) return;
+		// Dragged-over text is held as an unsaved annotation by the popup over it
+		let popup = state.primaryViewSelectionPopup || state.secondaryViewSelectionPopup;
 		let ids = [...state.selectedAnnotationIDs];
-		if (!ids.length) return;
+		let annotations = popup?.annotation
+			? [popup.annotation]
+			// In the order the sidebar shows them, as the context menu does
+			: state.annotations.filter(x => ids.includes(x.id));
+		if (!annotations.length) return;
 		event.preventDefault();
 		event.stopPropagation();
 		if (!reader._window.ZoteroContextPane?.activeEditor) {
 			this._notify(this.t("add-to-note-no-note"));
 			return;
 		}
-		// In the order the sidebar shows them, as the context menu does. The JSON round trip
-		// brings the reader's objects into the plugin's scope.
-		let annotations = JSON.parse(JSON.stringify(state.annotations.filter(x => ids.includes(x.id))));
-		reader._addToNote(annotations);
+		// The JSON round trip brings the reader's objects into the plugin's scope
+		reader._addToNote(JSON.parse(JSON.stringify(annotations)));
 	},
 
 	_notify(text) {

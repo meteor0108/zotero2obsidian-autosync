@@ -41,7 +41,7 @@ z2o-status-zotmoov-missing = ZotMoov가 설치되어 있지 않아 PDF는 옮기
 
 z2o-pref-shortcut-title = 단축키
 z2o-pref-add-to-note-shortcut = 노트에 추가:
-z2o-pref-add-to-note-help = PDF 리더에서 주석을 선택하고 누르면 오른쪽 창에 열린 노트에 들어갑니다 (주석 우클릭 → 노트에 추가와 같음). 예: Ctrl+Shift+M, Alt+N. 비우면 끕니다.
+z2o-pref-add-to-note-help = PDF 리더에서 텍스트를 드래그하거나 주석을 선택하고 누르면 오른쪽 창에 열린 노트에 들어갑니다 (선택 위 팝업의 노트에 추가, 주석 우클릭 → 노트에 추가와 같음). 예: Ctrl+E, Alt+N. 비우면 끕니다.
 add-to-note-no-note = 오른쪽 창에서 노트를 먼저 여세요.
 
 z2o-pref-ask-title = Claude에게 질문

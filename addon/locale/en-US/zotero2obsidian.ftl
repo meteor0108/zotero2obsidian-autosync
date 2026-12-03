@@ -44,7 +44,7 @@ z2o-status-zotmoov-missing = ZotMoov is not installed, so PDFs aren't moved.
 
 z2o-pref-shortcut-title = Shortcut
 z2o-pref-add-to-note-shortcut = Add to Note:
-z2o-pref-add-to-note-help = In the PDF reader, select annotations and press this to put them in the note open in the right pane (same as right-click → Add to Note). For example Ctrl+Shift+M or Alt+N. Leave empty to turn it off.
+z2o-pref-add-to-note-help = In the PDF reader, drag over text (or select annotations) and press this to put it in the note open in the right pane (same as Add to Note in the popup over the text, or right-click → Add to Note). For example Ctrl+E or Alt+N. Leave empty to turn it off.
 add-to-note-no-note = Open a note in the right pane first.
 
 z2o-pref-ask-title = Ask Claude
