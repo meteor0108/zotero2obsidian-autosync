@@ -1,4 +1,4 @@
-/* global Zotero, Z2OCore, Z2OAsk, IOUtils, PathUtils, Localization, ChromeUtils, Services */
+/* global Zotero, Z2OCore, Z2OAsk, Z2OAskCore, IOUtils, PathUtils, Localization, ChromeUtils, Services */
 
 // Timers aren't guaranteed to be globals in a plugin's scope
 var { setTimeout, clearTimeout } = ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs");
@@ -300,11 +300,14 @@ Zotero2Obsidian = {
 		let imgDir = io.join(vault, this.getPref("imageFolder") || (await this._defaultImageFolder(vault)));
 
 		let { items, children, collections } = await this._collect();
+		let labels = Z2OAsk._summaryLabels();
 		let result = await Z2OCore.sync({
 			vault, papers, imgDir, templateText, dryRun, forceKeys,
 			sections: this.getSections(),
-			// The summary Claude puts at the end of a Pass 2 note, for vault notes with that header
-			optionalSections: [this.t("ask-summary-section")],
+			// The summary Claude puts at the end of a Pass 2 note, for vault notes with that header,
+			// and its parts (one-line summary, 5C, …) for vault notes with headers of their names
+			optionalSections: [labels.section],
+			optionalParts: { [labels.section]: Z2OAskCore.summaryParts(labels) },
 			moveNotes: this.getPref("moveNotes"),
 			today: new Date().toLocaleDateString("sv-SE"),
 			items, children, collections,

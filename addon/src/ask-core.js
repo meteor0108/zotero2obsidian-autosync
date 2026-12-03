@@ -477,6 +477,14 @@ var Z2OAskCore = {
 	},
 
 	/**
+	 * The h3 parts of the summary section, in order. Each also syncs under a vault note header of
+	 * the same name (the one-line summary and 5C into Pass 1).
+	 */
+	summaryParts(labels) {
+		return [labels.oneLine, "5C", labels.claims, labels.assumptions, labels.limitations];
+	},
+
+	/**
 	 * The parts of a summary that have no template section, as an h2 section of their own
 	 */
 	summaryHTML(data, labels) {

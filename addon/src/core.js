@@ -66,11 +66,18 @@ var Z2OCore = {
 	},
 
 	/**
+	 * Text without line-end spaces or the blank lines around it, which editors add or drop on their own
+	 */
+	tidy(s) {
+		return s.replace(/\r\n/g, "\n").split("\n").map(l => l.trimEnd()).join("\n").trim();
+	},
+
+	/**
 	 * 8 hex digits (FNV-1a) of a synced block's text, ignoring line-end spaces and blank lines
 	 * around it, which editors add or drop on their own
 	 */
 	blockHash(s) {
-		s = s.replace(/\r\n/g, "\n").split("\n").map(l => l.trimEnd()).join("\n").trim();
+		s = this.tidy(s);
 		let h = 0x811c9dc5;
 		for (let i = 0; i < s.length; i++) {
 			h ^= s.charCodeAt(i);
@@ -296,12 +303,13 @@ var Z2OCore = {
 	},
 
 	/**
+	 * @param {String} [tag] - the headings that start a section ("h3" for the parts of one)
 	 * @return {{ found: Object, other: String[] }} section name → its HTML, and h2 names not in `sections`
 	 */
-	splitPass2(html, sections) {
+	splitPass2(html, sections, tag = "h2") {
 		let found = {};
 		let other = [];
-		let hs = [...html.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/gi)];
+		let hs = [...html.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, "gi"))];
 		for (let i = 0; i < hs.length; i++) {
 			let name = this.stripTags(hs[i][1]);
 			let from = hs[i].index + hs[i][0].length;
@@ -359,31 +367,64 @@ var Z2OCore = {
 		return fm.slice(0, m.index) + `${key}: ${this.quoteYaml(value)}` + fm.slice(m.index + m[0].length);
 	},
 
+	// Hints at the top of a section, which stay above its synced block: callouts ("> [!tip]- …")
+	// and lines in parentheses ("(…)"), each starting a line
+	HINTS: "(?:\\s*\\n[ \\t]*(?:>[^\\n]*|\\([^\\n]*\\)[ \\t]*(?=\\n|$)))*",
+
+	// A line that only asks for something to be written: an empty list item, a label ending in ":"
+	// ("- **Category** (…):"), an empty table row or a table rule
+	BLANK_LINE: /^\s*(?:(?:[-*+]|\d+[.)])?|.*:|\|(?:[\s:-]*\|)+)\s*$/,
+
+	/**
+	 * The header `name` (## to ####) in a note body, and the text under it up to the next header or rule.
+	 * Headers inside a synced block (the parts of the Claude summary under its own header) don't count.
+	 * @return {{ level: Number, after: Number, to: Number, text: String } | null} - `after`: the end of the
+	 *   header line
+	 */
+	findSection(body, name) {
+		let h = [...body.matchAll(new RegExp(`^(#{2,4}) ${this.escapeRegex(name)}[ \\t]*$`, "gm"))].find((m) => {
+			let before = body.slice(0, m.index);
+			return before.lastIndexOf("%% zotero:start") <= before.lastIndexOf(this.MARK_END);
+		});
+		if (!h) return null;
+		let after = h.index + h[0].length;
+		let next = /^(#{1,6} |---[ \t]*$)/gm;
+		next.lastIndex = Math.min(after + 1, body.length);
+		let n = next.exec(body);
+		let to = n ? n.index : body.length;
+		return { level: h[1].length, after, to, text: body.slice(after, to) };
+	},
+
 	/**
 	 * Put the Pass 2 sections under the vault note's headers.
-	 * Text written by hand under a header (outside the markers) is never replaced.
-	 * `optional` sections are brought over only when the note has their header.
+	 * Text written by hand under a header (outside the markers) is never replaced. Not written by
+	 * hand: hints and labels with nothing after them (BLANK_LINE), or the text the `template` (a note
+	 * body) has under the same header, such as an empty table to fill in. That is replaced by the
+	 * block, with the hints at its top kept above it.
+	 * `optional` sections are brought over only when the note has their header, and not reported.
 	 * A block edited in Obsidian is kept, unless `force`; `edited` collects the names of such
 	 * sections (kept, or with `force` overwritten) whose Zotero text differs from the block.
 	 */
-	updatePass2(body, pass2, sections, toMd, say, noteName, { optional = [], force = false, edited = [] } = {}) {
+	updatePass2(body, pass2, sections, toMd, say, noteName, { optional = [], force = false, edited = [], template = "" } = {}) {
 		for (let s of sections.concat(optional)) {
-			let h = new RegExp(`^(#{2,4}) ${this.escapeRegex(s)}[ \\t]*$`, "m").exec(body);
-			if (!h) {
+			let sec = this.findSection(body, s);
+			if (!sec) {
 				if (!optional.includes(s)) say("log-no-header", { note: noteName, section: s });
 				continue;
 			}
-			let md = s in pass2.found ? toMd(pass2.found[s], h[1].length - 2) : "";
+			let md = s in pass2.found ? toMd(pass2.found[s], sec.level - 2) : "";
 			let hash = this.blockHash(md);
 			let start = `%% zotero:start ${hash} %%`;
 			let block = md ? `${start}\n${md}\n${this.MARK_END}` : `${start}\n${this.MARK_END}`;
-			let after = h.index + h[0].length;
+			let after = sec.after;
 
-			let old = /\s*%% zotero:start(?:[ \t]+([0-9a-f]{8}))?[ \t]*%%\n?([\s\S]*?)%% zotero:end %%/y;
+			let old = new RegExp(`(${this.HINTS})\\s*%% zotero:start(?:[ \\t]+([0-9a-f]{8}))?[ \\t]*%%\\n?([\\s\\S]*?)%% zotero:end %%`, "y");
 			old.lastIndex = after;
 			let o = old.exec(body);
 			if (o) {
-				let [, seen, inner] = o;
+				let [, hints, seen, inner] = o;
+				hints = hints.trim();
+				block = (hints ? hints + "\n\n" : "") + block;
 				let innerHash = this.blockHash(inner);
 				if (seen == hash && innerHash == hash) continue;
 				// Edited: no longer the Zotero text last written. A block from before hashes were
@@ -404,15 +445,17 @@ var Z2OCore = {
 				continue;
 			}
 			if (!md) continue;
-			let next = /^(#{1,6} |---[ \t]*$)/gm;
-			next.lastIndex = Math.min(after + 1, body.length);
-			let n = next.exec(body);
-			let to = n ? n.index : body.length;
-			if (body.slice(after, to).trim()) {
-				say("log-hand-written", { note: noteName, section: s });
-				continue;
+			let hints = new RegExp(`^${this.HINTS}`).exec(sec.text)[0];
+			let rest = sec.text.slice(hints.length);
+			if (!rest.split("\n").every(l => this.BLANK_LINE.test(l))) {
+				let inTemplate = template && this.findSection(template, s);
+				if (!inTemplate || this.tidy(sec.text) != this.tidy(inTemplate.text)) {
+					if (!optional.includes(s)) say("log-hand-written", { note: noteName, section: s });
+					continue;
+				}
 			}
-			body = body.slice(0, after) + "\n\n" + block + "\n\n" + body.slice(to);
+			hints = hints.trim();
+			body = body.slice(0, after) + "\n\n" + (hints ? hints + "\n\n" : "") + block + "\n\n" + body.slice(sec.to);
 		}
 		return body;
 	},
@@ -509,6 +552,9 @@ var Z2OCore = {
 	 * @param {String[]} opts.sections - Pass 2 section headers
 	 * @param {String[]} [opts.optionalSections] - Pass 2 sections brought over only into vault notes
 	 *   that have their header (the summary Claude adds), and not reported when missing
+	 * @param {Object} [opts.optionalParts] - optional section → the names of its h3 parts, each
+	 *   brought over like an optional section into a vault note that has a header of that name
+	 *   (the one-line summary and the 5C of Claude's summary go under the note's Pass 1 headers)
 	 * @param {Boolean} opts.moveNotes - move a note when its paper's collection changes
 	 * @param {Boolean} opts.dryRun - log only, write nothing
 	 * @param {String[]} [opts.forceKeys] - item keys whose notes get the Zotero text even where it
@@ -559,6 +605,8 @@ var Z2OCore = {
 		}
 
 		let tpl = opts.templateText.replace(/\r\n/g, "\n");
+		// What the template has under each header counts as not written yet
+		let template = this.splitNote(tpl)?.body || "";
 		let claimed = new Map();
 		let created = 0, updated = 0, overwritten = 0;
 
@@ -597,6 +645,13 @@ var Z2OCore = {
 			}
 			let optional = opts.optionalSections || [];
 			let pass2 = p2html ? this.splitPass2(p2html, opts.sections.concat(optional)) : { found: {}, other: [] };
+			for (let [sec, parts] of Object.entries(opts.optionalParts || {})) {
+				let found = sec in pass2.found ? this.splitPass2(pass2.found[sec], parts, "h3").found : {};
+				for (let p of parts) {
+					if (!(p in pass2.found) && p in found) pass2.found[p] = found[p];
+				}
+				optional = optional.concat(parts.filter(p => !opts.sections.includes(p) && !optional.includes(p)));
+			}
 			let toMd = (html, shift) => this.toMarkdown(html, shift, imgMap, t("note-image-missing"));
 
 			let match = this.findNote(info, notes, liveKeys);
@@ -654,7 +709,7 @@ var Z2OCore = {
 				if (p2html) {
 					let force = forceKeys.has(info.key);
 					let sections = [];
-					body = this.updatePass2(body, pass2, opts.sections, toMd, say, n.base, { optional, force, edited: sections });
+					body = this.updatePass2(body, pass2, opts.sections, toMd, say, n.base, { optional, force, edited: sections, template });
 					if (force && sections.length) {
 						overwritten += sections.length;
 						say("log-overwritten", { note: n.base, sections: sections.join(" / ") });
@@ -698,7 +753,7 @@ var Z2OCore = {
 				fm = this.fillFm(fm, "pdf", info.pdf, "zotero");
 				if (info.collection) fm = this.fillFm(fm, "field", info.collection);
 				let body = sp.body;
-				if (p2html) body = this.updatePass2(body, pass2, opts.sections, toMd, say, base, { optional });
+				if (p2html) body = this.updatePass2(body, pass2, opts.sections, toMd, say, base, { optional, template });
 				say("log-created", { path: rel(path) });
 				if (!opts.dryRun) {
 					await io.mkdir(folder);

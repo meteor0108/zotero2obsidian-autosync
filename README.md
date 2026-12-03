@@ -101,7 +101,7 @@ Zotero checks for updates to the plugin on its own.
 
 - The part between `%% zotero:start %%` and `%% zotero:end %%` in the Obsidian note is replaced with the Zotero note on every sync. These markers are hidden in reading view.
 - **If you edit that part in Obsidian** (to fix a table, say), that section stops syncing, so your edit stays. When Zotero's version of it changes, the sync log says so. To bring the Zotero note back over your edits, right-click the paper in Zotero → **Sync to Obsidian Again (Overwrite Obsidian Edits)**; it asks first when edits would be lost. The code after `zotero:start` is how the plugin tells your edits apart; leave it as it is.
-- Write the rest (Pass 1, Pass 3, the one-line summary and so on) freely in Obsidian.
+- Write the rest (Pass 1, Pass 3, the one-line summary and so on) freely in Obsidian. For a paper Claude summarized, the one-line summary, 5C and main claims are already filled in ([Summary along the note template](#summary-along-the-note-template)).
 - Properties are filled in **only when empty**. Values you wrote yourself are never overwritten. One exception: when the file a `pdf:` link points to is gone (because ZotMoov moved the PDF to another folder), the link is updated to the PDF's current path.
 - To sync right away, use Zotero → Tools → **Sync to Obsidian**. This sync, too, leaves sections edited in Obsidian alone.
 
@@ -155,7 +155,22 @@ The first time you open a paper's PDF, Claude summarizes it along the note templ
 - The rest (one-line summary, 5C, key claims and evidence, assumptions, limitations and questions) goes into a **Claude summary** section at the end of the Pass 2 note.
 - A paper whose Pass 2 note already has that section isn't summarized again. **Summarize** at the top of the pane runs it by hand.
 
-The Pass 2 sections reach the Obsidian note as usual. The Claude summary section reaches it too if the vault note has a `## Claude summary` header (in Korean, `## Claude 정리`): add one to your template to have it in new notes. Turn the automatic summary off in the settings.
+In the Obsidian note it goes here:
+
+| Part of the Claude summary | Where it goes in the Obsidian note |
+|---|---|
+| One-line summary | `## One-line summary` (the first guess you make in Pass 1) |
+| 5C | `### 5C` in Pass 1 |
+| Sections 1–3 | `### 1. Prior work and its limitations` and so on in Pass 2, as before |
+| Main claims and evidence | `### Main claims and evidence` in Pass 2 |
+| Assumptions, limitations and questions | Nowhere: Pass 3 is yours to write. Read them in the Claude summary section in Zotero |
+
+- Each part goes under the header **of the same name** (`##` to `####`). A renamed header gets nothing.
+- Only under an empty header. **The template's own placeholders** (the empty 5C list, the empty claims table, lines that are only a label ending in `:`) count as empty and are replaced; a `> [!tip]` callout and a `(…)` hint at the top stay. A 5C you already wrote is left alone.
+- Like the Pass 2 sections, the text sits between `%% zotero:start %%` and `%% zotero:end %%`, and stops changing once you edit it in Obsidian. Rewrite the one-line summary in your own words once you have read the paper.
+- With a `## Claude summary` header (in Korean, `## Claude 정리`) in the vault note, the whole summary goes under it as well.
+
+Turn the automatic summary off in the settings.
 
 To set it up, install Claude Code and log in once by running `claude` in a terminal. Settings → Zotero2Obsidian Autosync → **Ask Claude** shows whether Claude Code was found and is logged in, and lets you choose the model.
 

@@ -243,6 +243,86 @@ test("an optional Pass 2 section goes only into notes with its header, and is ne
 	assert.match(io.files.get(path), /## Claude 정리\n\n%% zotero:start [0-9a-f]{8} %%\n### 한 줄 요약\n\nnew idea\n%% zotero:end %%/);
 });
 
+const SUMMARY_PARTS = { "Claude 정리": ["한 줄 요약", "5C", "핵심 주장과 근거", "가정", "한계와 의문"] };
+const SUMMARIZED = "<h1>Pass 2</h1><h2>1. 기존 방법론 및 한계</h2><p>prior work</p><h2>Claude 정리</h2>"
+	+ "<h3>한 줄 요약</h3><p>new idea</p>"
+	+ "<h3>5C</h3><ul><li><strong>Category</strong>: new method</li><li><strong>Context</strong>: RAG</li></ul>"
+	+ "<h3>핵심 주장과 근거</h3><table><tr><th>주장</th><th>근거</th><th>설득력</th></tr><tr><td>faster</td><td>Table 2</td><td>high</td></tr></table>"
+	+ "<h3>가정</h3><ul><li>static scenes</li></ul>";
+
+test("the parts of Claude's summary go under the Pass 1 headers, replacing the template's placeholders", async () => {
+	let io = memoryIO({});
+	let items = [paper("AAAAAAAA", "Paper")];
+	let children = [{ key: "NNNNNNNN", itemType: "note", parentItem: "AAAAAAAA", dateModified: "1", note: SUMMARIZED }];
+	let opts = { items, children, optionalSections: ["Claude 정리"], optionalParts: SUMMARY_PARTS };
+	let r = await run(io, opts);
+	let path = "/v/Papers/Paper (2024).md";
+	let note = io.files.get(path);
+	// the callout hint stays above the block
+	assert.match(note, /## 한 줄 요약\n\n> \[!tip\]-[^\n]*\n\n%% zotero:start [0-9a-f]{8} %%\nnew idea\n%% zotero:end %%\n\n---/);
+	// the template's empty 5C list is replaced
+	assert.match(note, /### 5C\n\n%% zotero:start [0-9a-f]{8} %%\n- \*\*Category\*\*: new method\n- \*\*Context\*\*: RAG\n%% zotero:end %%\n\n### 레퍼런스/);
+	assert.doesNotMatch(note, /Correctness/);
+	// the hint in parentheses stays, the empty table goes
+	assert.match(note, /### 핵심 주장과 근거\n\n\(2차가[^\n]*\)\n\n%% zotero:start [0-9a-f]{8} %%\n\| 주장 \| 근거 \| 설득력 \|\n\| --- \| --- \| --- \|\n\| faster \| Table 2 \| high \|\n%% zotero:end %%\n\n### 막힌 곳/);
+	assert.ok(!r.log.some(([id]) => ["log-hand-written", "log-no-header", "log-other-sections"].includes(id)));
+
+	// in sync: nothing to write
+	r = await run(io, opts);
+	assert.equal(r.updated, 0);
+
+	// Zotero changes: the block follows, the hint stays once
+	children[0].note = SUMMARIZED.replace("new idea", "newer idea");
+	await run(io, opts);
+	note = io.files.get(path);
+	assert.match(note, /## 한 줄 요약\n\n> \[!tip\]-[^\n]*\n\n%% zotero:start [0-9a-f]{8} %%\nnewer idea\n%% zotero:end %%\n\n---/);
+	assert.equal(note.match(/\[!tip\]-  \(그래서/g).length, 1);
+
+	// rewritten in Obsidian: kept, as with Pass 2 sections
+	io.files.set(path, note.replace("- **Context**: RAG", "- **Context**: RAG, my words"));
+	children[0].note = SUMMARIZED.replace("RAG", "RAG v2");
+	await run(io, opts);
+	assert.match(io.files.get(path), /my words/);
+});
+
+test("a part goes only under a header of the note's own, not one inside the synced summary", async () => {
+	let note = TEMPLATE.replace("zotero:", "zotero: zotero://select/library/items/AAAAAAAA")
+		.replace(/### 5C\n[\s\S]*?\n(?=### )/, "") + "\n## Claude 정리\n";
+	let io = memoryIO({ "/v/Papers/Paper (2024).md": note });
+	let items = [paper("AAAAAAAA", "Paper")];
+	let children = [{ key: "NNNNNNNN", itemType: "note", parentItem: "AAAAAAAA", dateModified: "1", note: SUMMARIZED }];
+	let opts = { items, children, optionalSections: ["Claude 정리"], optionalParts: SUMMARY_PARTS };
+	await run(io, opts);
+	await run(io, opts);
+	let text = io.files.get("/v/Papers/Paper (2024).md");
+	assert.match(text, /## Claude 정리\n\n%% zotero:start [0-9a-f]{8} %%\n### 한 줄 요약\n\nnew idea\n\n### 5C\n\n- \*\*Category\*\*: new method/);
+	assert.equal(text.match(/^%% zotero:start/gm).length, 4); // 한 줄 요약, 1., 핵심 주장과 근거, Claude 정리
+});
+
+test("labels with nothing after them count as empty, also from an older template", async () => {
+	let note = TEMPLATE.replace("zotero:", "zotero: zotero://select/library/items/AAAAAAAA")
+		.replace(/### 5C\n[\s\S]*?\n(?=### )/, "### 5C\n\n- **Category** (분석 / 새 방법론):\n- **Context**:\n\t:\n|  |  |\n\n");
+	let io = memoryIO({ "/v/Papers/Paper (2024).md": note });
+	let items = [paper("AAAAAAAA", "Paper")];
+	let children = [{ key: "NNNNNNNN", itemType: "note", parentItem: "AAAAAAAA", dateModified: "1", note: SUMMARIZED }];
+	await run(io, { items, children, optionalSections: ["Claude 정리"], optionalParts: SUMMARY_PARTS });
+	assert.match(io.files.get("/v/Papers/Paper (2024).md"), /### 5C\n\n%% zotero:start [0-9a-f]{8} %%\n- \*\*Category\*\*: new method\n/);
+});
+
+test("a section changed from the template's placeholder is written by hand: no summary goes there, nothing reported", async () => {
+	let note = TEMPLATE.replace("zotero:", "zotero: zotero://select/library/items/AAAAAAAA")
+		.replace("- **Category** (분석 / 새 방법 / 프로토타입 / 서베이):", "- **Category** (분석 / 새 방법 / 프로토타입 / 서베이): survey");
+	let io = memoryIO({ "/v/Papers/Paper (2024).md": note });
+	let items = [paper("AAAAAAAA", "Paper")];
+	let children = [{ key: "NNNNNNNN", itemType: "note", parentItem: "AAAAAAAA", dateModified: "1", note: SUMMARIZED }];
+	let r = await run(io, { items, children, optionalSections: ["Claude 정리"], optionalParts: SUMMARY_PARTS });
+	let text = io.files.get("/v/Papers/Paper (2024).md");
+	assert.match(text, /서베이\): survey\n/);
+	assert.doesNotMatch(text, /new method/);
+	assert.match(text, /new idea/);
+	assert.ok(!r.log.some(([id]) => id == "log-hand-written"));
+});
+
 test("a note follows its paper to the new collection; field follows when it matched the folder", async () => {
 	let note = TEMPLATE.replace("zotero:", "zotero: zotero://select/library/items/AAAAAAAA").replace("field:", "field: SLAM");
 	let io = memoryIO({ "/v/Papers/SLAM/Paper (2024).md": note });
