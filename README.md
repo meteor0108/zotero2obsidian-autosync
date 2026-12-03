@@ -152,7 +152,8 @@ When you open a PDF, **Ask Claude** sits at the bottom of the right pane, so it 
 The first time you open a paper's PDF, Claude summarizes it along the note template and puts the summary into the paper's Pass 2 note (made if there is none):
 
 - The Pass 2 sections (`1. 기존 방법론 및 한계` and so on) get their part, but only the ones still empty. What you wrote is never replaced.
-- The rest (one-line summary, 5C, key claims and evidence, assumptions, limitations and questions) goes into a **Claude summary** section at the end of the Pass 2 note.
+- The rest (one-line summary, 5C, main claims and evidence, assumptions, limitations and questions) goes into a **Claude summary** section at the top of the Pass 2 note, above sections 1–3, so it reads in the order of the passes.
+- The Contributions of the 5C quote the contributions as the paper states them, **word for word** (usually its list at the end of the introduction), not paraphrased or translated.
 - A paper whose Pass 2 note already has that section isn't summarized again. **Summarize** at the top of the pane runs it by hand.
 
 In the Obsidian note it goes here:

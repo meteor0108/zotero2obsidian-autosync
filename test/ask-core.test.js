@@ -221,6 +221,7 @@ test("summarySchema: every field required, section names fixed", () => {
 	let prompt = Z2OAskCore.summaryPrompt({ sections: ["a", "b"], language: "Korean" });
 	assert.match(prompt, /"a", "b"/);
 	assert.match(prompt, /Write in Korean/);
+	assert.match(prompt, /Contributions, quote the contributions as the paper states them, word for word/);
 });
 
 test("fillPass2: fills empty sections, keeps written ones, adds the summary section once", () => {
@@ -232,10 +233,10 @@ test("fillPass2: fills empty sections, keeps written ones, adds the summary sect
 	assert.deepEqual(r.filled, ["1. 기존 방법론 및 한계", "3. 실험 결과"]);
 	assert.deepEqual(r.kept, ["2. 방법론"]);
 	assert.equal(r.added, true);
-	assert.ok(r.html.startsWith('<div data-schema-version="9"><h1>Pass 2</h1><h2>1. 기존 방법론 및 한계</h2><ul><li>RAG is static</li></ul><h2>2. 방법론</h2><p>내가 쓴 내용</p>'));
-	assert.ok(r.html.includes("<h2>3. 실험 결과</h2><ul><li>DMR 94.8%</li></ul><h2>Claude 정리</h2>"));
-	assert.ok(r.html.endsWith("</ul></div>"));
-	assert.ok(r.html.includes("<h3>한 줄 요약</h3><p>Graphs &lt;for&gt; memory.</p>"));
+	// The summary section comes first, under the title
+	assert.ok(r.html.startsWith('<div data-schema-version="9"><h1>Pass 2</h1><h2>Claude 정리</h2><h3>한 줄 요약</h3><p>Graphs &lt;for&gt; memory.</p>'));
+	assert.ok(r.html.includes("</ul><h2>1. 기존 방법론 및 한계</h2><ul><li>RAG is static</li></ul><h2>2. 방법론</h2><p>내가 쓴 내용</p>"));
+	assert.ok(r.html.endsWith("<h2>3. 실험 결과</h2><ul><li>DMR 94.8%</li></ul></div>"));
 	assert.ok(r.html.includes("<li><strong>Category</strong>: new method</li>"));
 	assert.ok(r.html.includes("<tr><td>Beats MemGPT</td><td>Table 1</td><td>medium</td></tr>"));
 	assert.ok(r.html.includes("<li><strong>명시된 가정</strong><ul><li>LLM extraction works</li></ul></li></ul>"));
@@ -248,6 +249,13 @@ test("fillPass2: fills empty sections, keeps written ones, adds the summary sect
 	assert.equal(again.html, r.html);
 	assert.equal(again.added, false);
 	assert.deepEqual(again.filled, []);
+});
+
+test("summaryHTML: contributions quoted as a list become a list under their label", () => {
+	let data = { ...SUMMARY, five_c: { ...SUMMARY.five_c, contributions: "- We propose **X**.\n- We release Y." } };
+	let html = Z2OAskCore.summaryHTML(data, LABELS);
+	assert.ok(html.includes("<li><strong>Contributions</strong><ul><li>We propose <strong>X</strong>.</li><li>We release Y.</li></ul></li>"));
+	assert.ok(html.includes("<li><strong>Category</strong>: new method</li>"));
 });
 
 test("fillPass2: a section with only an image counts as written; missing headers are skipped", () => {

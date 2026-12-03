@@ -419,6 +419,10 @@ var Z2OAskCore = {
 			"- five_c: Category (analysis / new method / prototype / survey), Context (the work and theory it builds on), "
 				+ "Correctness (are the assumptions clear; which are doubtful), Contributions (what the authors claim), "
 				+ "Clarity (is the core easy to grasp, and why).",
+			"  For Contributions, quote the contributions as the paper states them, word for word and in the paper's own language "
+				+ "(usually its list of contributions at the end of the introduction), each on its own line starting with \"- \", "
+				+ "with nothing before the first one. Don't paraphrase or translate them. If the paper has no such statement, "
+				+ "quote the sentences of the abstract or introduction that say what it contributes.",
 			`- sections: one entry for each of these note sections, in this order: ${sections.map(s => `"${s}"`).join(", ")}. `
 				+ "Write what each heading asks for, as short Markdown bullet points, citing the section, figure or table you rely on.",
 			"- claims: the 3 to 5 key claims, each with its evidence (Fig/Table/§) and how convincing it is (high, medium or low, and why).",
@@ -446,7 +450,7 @@ var Z2OAskCore = {
 
 	/**
 	 * Puts a summary into a Pass 2 note's HTML: each template section that is empty gets its part;
-	 * the rest goes into a `labels.section` h2 at the end, unless there is one. Nothing is replaced.
+	 * the rest goes into a `labels.section` h2 above the first h2, unless there is one. Nothing is replaced.
 	 * @return {{ html: String, filled: String[], kept: String[], added: Boolean }} - sections filled,
 	 *   sections left as they were because they had content, whether the summary section was added
 	 */
@@ -471,8 +475,14 @@ var Z2OAskCore = {
 			body = body.slice(0, from) + this.toNoteHTML(s.content) + body.slice(to);
 			filled.push(s.name);
 		}
+		// Above the template sections, so the note reads like the passes: the one-line summary and
+		// 5C (Pass 1) first, then the sections written while reading (Pass 2)
 		let added = !this.hasSection(body, labels.section);
-		if (added) body = body.replace(/\s*$/, "") + this.summaryHTML(data, labels);
+		if (added) {
+			let first = /<h2[^>]*>/i.exec(body);
+			let at = first ? first.index : body.replace(/\s*$/, "").length;
+			body = body.slice(0, at) + this.summaryHTML(data, labels) + body.slice(at);
+		}
 		return { html: pre + body + post, filled, kept, added };
 	},
 
@@ -495,7 +505,13 @@ var Z2OAskCore = {
 			["Contributions", c.contributions], ["Clarity", c.clarity]];
 		let out = `<h2>${this.escapeHTML(labels.section)}</h2>`;
 		out += `<h3>${this.escapeHTML(labels.oneLine)}</h3><p>${text(data.one_line)}</p>`;
-		out += `<h3>5C</h3><ul>${five.map(([k, v]) => `<li><strong>${k}</strong>: ${text(v)}</li>`).join("")}</ul>`;
+		// A value that is a list ("- …" lines, as the quoted contributions) becomes a list under its label
+		let value = (v) => {
+			let lines = String(v || "").trim().split("\n").map(l => l.trim()).filter(Boolean);
+			if (lines.length && lines.every(l => /^[-*•]\s/.test(l))) return list(lines.map(l => l.replace(/^[-*•]\s+/, ""))).replace(/^/, "<ul>") + "</ul>";
+			return ": " + text(v);
+		};
+		out += `<h3>5C</h3><ul>${five.map(([k, v]) => `<li><strong>${k}</strong>${value(v)}</li>`).join("")}</ul>`;
 		let claims = (data.claims || []).filter(x => String(x?.claim || "").trim());
 		if (claims.length) {
 			out += `<h3>${this.escapeHTML(labels.claims)}</h3><table><tr>`
