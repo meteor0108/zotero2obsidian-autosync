@@ -260,6 +260,7 @@ Z2OAsk = {
 		stop.addEventListener("click", () => this.stop(body._z2oAttachmentID));
 		reset.addEventListener("click", () => this.deleteChat(body._z2oAttachmentID, body.ownerGlobal));
 		summary.addEventListener("click", () => this.summarize(body._z2oAttachmentID, { auto: false }));
+		this._makeCopyable(log);
 		input.addEventListener("input", () => this._autosize(input));
 		input.addEventListener("keydown", (event) => {
 			// Enter asks, Shift+Enter is a new line; Enter that finishes Korean input composition is not
@@ -267,6 +268,33 @@ Z2OAsk = {
 				event.preventDefault();
 				this.ask(body);
 			}
+		});
+	},
+
+	/**
+	 * Lets text dragged in the conversation be copied. Clicking a plain div doesn't move focus, so in a
+	 * reader tab Ctrl+C went to the PDF view (whose selection is empty): the log takes focus instead,
+	 * and a right click offers Copy
+	 */
+	_makeCopyable(log) {
+		let doc = log.ownerDocument;
+		log.tabIndex = -1;
+		log.addEventListener("contextmenu", (event) => {
+			let win = doc.defaultView;
+			let sel = win.getSelection();
+			if (sel.isCollapsed || !log.contains(sel.anchorNode) || !sel.toString().trim()) return;
+			event.preventDefault();
+			let popup = doc.createXULElement("menupopup");
+			let item = doc.createXULElement("menuitem");
+			item.setAttribute("label", this.t("ask-copy"));
+			item.addEventListener("command", () => {
+				log.focus({ preventScroll: true });
+				win.goDoCommand("cmd_copy");
+			});
+			popup.append(item);
+			popup.addEventListener("popuphidden", () => popup.remove());
+			log.parentElement.append(popup);
+			popup.openPopupAtScreen(event.screenX, event.screenY, true);
 		});
 	},
 
@@ -293,7 +321,7 @@ Z2OAsk = {
 			.z2o-ghost:hover:not(:disabled) { background: var(--z2o-soft); color: inherit; }
 			.z2o-summary svg { color: var(--z2o-accent); }
 
-			.z2o-log { display: flex; flex-direction: column; gap: 14px; max-height: 60vh; overflow-y: auto; padding: 2px 2px 4px; }
+			.z2o-log { display: flex; flex-direction: column; gap: 14px; max-height: 60vh; overflow-y: auto; padding: 2px 2px 4px; outline: none; }
 			.z2o-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
 				flex: 1; padding: 14px 6px; text-align: center; color: var(--z2o-muted); }
 			.z2o-empty-icon svg { width: 22px; height: 22px; color: var(--z2o-accent); opacity: 0.8; }
